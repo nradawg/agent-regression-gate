@@ -26,7 +26,7 @@ An `Attempt` is `{ taskId, passed, trajectory? }`. Attempts sharing a `taskId` a
 
 You run 80 tasks five times each, put 400 baseline rows next to 400 candidate rows, and run a two-proportion test. The test believes it has 400 independent samples per arm. It has 80.
 
-A task's difficulty is common to all five of its attempts. The five outcomes move together, and at the limit — the task is either doable by this agent or it is not — the four repeats after the first carry no information whatsoever. Pooling them anyway shrinks the standard error by roughly the square root of the design effect, and the design effect is `1 + (k - 1) * ICC`, which at ICC near 1 and k of 5 is 5.
+A task's difficulty is common to all five of its attempts. The five outcomes move together, and at the limit the task is either doable by this agent or it is not, so the four repeats after the first carry no information whatsoever. Pooling them anyway shrinks the standard error by roughly the square root of the design effect, and the design effect is `1 + (k - 1) * ICC`, which at ICC near 1 and k of 5 is 5.
 
 Concretely, with eight tasks run ten times each and outcomes constant inside a task:
 
@@ -35,7 +35,7 @@ Concretely, with eight tasks run ten times each and outcomes constant inside a t
 | tasks passing | 4 of 8 | 6 of 8 |
 | attempts passing | 40 of 80 | 60 of 80 |
 
-Two tasks flipped. The attempt-pooled test reports **p = 0.0011**. The paired test with the task as the unit reports **p = 0.5** — because two out of four coin flips land the same way half the time, and two tasks is all the evidence there is. The first number is what gets pasted into the pull request.
+Two tasks flipped. The attempt-pooled test reports **p = 0.0011**. The paired test with the task as the unit reports **p = 0.5**: because two out of four coin flips land the same way half the time, and two tasks is all the evidence there is. The first number is what gets pasted into the pull request.
 
 This module never resamples attempts as if they were independent. The confidence interval comes from a cluster bootstrap that draws **tasks** with replacement and then redraws that task's attempts inside each arm, so both the between-task and the Monte Carlo variance are priced. The p-value comes from a paired randomization test whose permutation unit is the task: under the null the two arm labels on a given task are exchangeable, swapping them negates that task's delta exactly, and the reference distribution is the 2^T sign assignments. For 16 tasks or fewer every assignment is enumerated, so the p-value is exact rather than sampled.
 
@@ -51,7 +51,7 @@ report.independence;
 
 ## pass@k is a capability number. Your SLA is not.
 
-`pass@k` is P(at least one of k attempts succeeds). `pass^k` is P(all k succeed). Both are estimated here without bias, by drawing k of the n attempts you actually ran: `1 - C(n-c, k)/C(n, k)` and `C(c, k)/C(n, k)`. Neither is `1 - (1 - c/n)^k`, which is biased downward exactly where it matters — a task that passed once in ten reads as pass@5 of 0.41 under the plug-in and 0.50 under the unbiased estimator.
+`pass@k` is P(at least one of k attempts succeeds). `pass^k` is P(all k succeed). Both are estimated here without bias, by drawing k of the n attempts you actually ran, as `1 - C(n-c, k)/C(n, k)` and `C(c, k)/C(n, k)`. Neither is `1 - (1 - c/n)^k`, which is biased downward exactly where it matters: a task that passed once in ten reads as pass@5 of 0.41 under the plug-in and 0.50 under the unbiased estimator.
 
 They are different functions of the same data, and a change can move them in opposite directions:
 
@@ -66,7 +66,7 @@ So `slaMetric` has no default. The report always carries both metrics and sets `
 
 ## `inconclusive` is a verdict
 
-The gate is a non-inferiority test, not a significance test. "We did not reach p < 0.05" is not evidence that nothing broke — on 40 tasks it is what you will get whether or not something broke. So `tolerance` is required, and the decision is read off the interval:
+The gate is a non-inferiority test, not a significance test. "We did not reach p < 0.05" is not evidence that nothing broke: on 40 tasks it is what you will get whether or not something broke. So `tolerance` is required, and the decision is read off the interval:
 
 - `pass` when the lower bound is at or above `-tolerance`: a drop worse than the margin has been ruled out.
 - `fail` when the upper bound is below `-tolerance`: a drop worse than the margin has been established.
@@ -78,7 +78,7 @@ Identical arms with six flaky tasks and `tolerance: 0` come back `inconclusive`,
 
 A change can hold every outcome constant and still be a regression: the same task now takes eleven steps instead of four, or reaches the answer through a tool that writes instead of one that reads. On the axis an outcome diff measures, there is no change.
 
-Each task's arms are reduced to a modal trajectory — ties broken on content rather than on log order, so the report does not move when nothing about the run did — and compared with a length-normalized edit distance. Tasks whose pass rate is identical and whose trajectory is not come back in `trajectory.silentChanges`, with the tools that appeared and disappeared. This is a diagnostic and never moves the verdict.
+Each task's arms are reduced to a modal trajectory: ties broken on content rather than on log order, so the report does not move when nothing about the run did, and compared with a length-normalized edit distance. Tasks whose pass rate is identical and whose trajectory is not come back in `trajectory.silentChanges`, with the tools that appeared and disappeared. This is a diagnostic and never moves the verdict.
 
 ## What it refuses
 
@@ -93,7 +93,7 @@ Every one of these throws a `GateError` with a code and a full explanation rathe
 
 ## Known limitations
 
-**Pairing is at the task level, not the attempt level.** Attempt *i* of the baseline is not assumed to correspond to attempt *i* of the candidate, because in most harnesses it does not — seeds, sampling temperature and tool latency all differ. If your harness does fix seeds so that attempts line up across arms, a seed-paired analysis would be strictly more powerful, and this module does not do one.
+**Pairing is at the task level, not the attempt level.** Attempt *i* of the baseline is not assumed to correspond to attempt *i* of the candidate, because in most harnesses it does not: seeds, sampling temperature and tool latency all differ. If your harness does fix seeds so that attempts line up across arms, a seed-paired analysis would be strictly more powerful, and this module does not do one.
 
 **The bootstrap interval and the permutation p-value can disagree at small task counts.** They answer different questions: the interval is about the size of the effect, the p-value about a sharp null of no effect at all. With five tasks moving, the exact permutation test cannot produce anything below 2/2^5 = 0.0625 no matter how large the effect is, while the interval may still exclude the tolerance. The verdict reads the interval; the p-value is reported for context.
 
