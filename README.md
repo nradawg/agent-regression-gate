@@ -80,6 +80,64 @@ A change can hold every outcome constant and still be a regression: the same tas
 
 Each task's arms are reduced to a modal trajectory: ties broken on content rather than on log order, so the report does not move when nothing about the run did, and compared with a length-normalized edit distance. Tasks whose pass rate is identical and whose trajectory is not come back in `trajectory.silentChanges`, with the tools that appeared and disappeared. This is a diagnostic and never moves the verdict.
 
+## From the transcripts you already have
+
+Nobody logs `trajectory: string[]`. What is on disk is the transcript, so the trajectory can be read straight from it:
+
+```ts
+import { gate, parseAttempts, trajectoryFromMessages } from 'agent-regression-gate';
+
+trajectoryFromMessages(messages);   // ['lookup_order', 'check_policy', 'issue_refund']
+
+const report = gate(
+  { baseline: parseAttempts(baselineJsonl), candidate: parseAttempts(candidateJsonl) },
+  options,
+);
+```
+
+`trajectoryFromMessages` returns the tool names the model called, in order, from any of:
+
+| source | what is read |
+|---|---|
+| Anthropic Messages API | `tool_use`, `server_tool_use` and `mcp_tool_use` blocks on assistant turns |
+| OpenAI Chat Completions | `tool_calls[].function.name`, custom tools, the legacy `function_call` |
+| OpenAI Responses API | `function_call` and `mcp_call` items by name, built-in `*_call` items by type |
+| Vercel AI SDK | `tool-call` parts by `toolName` |
+
+Text, thinking, tool results and user turns are skipped: only what the model chose to do is a step. A tool call with no name throws, because dropping it shortens the trajectory and labelling it `undefined` merges every unnamed call into one tool.
+
+`parseAttempts` takes a JSON array or JSONL, one record per attempt, with `taskId` or `task_id`, `passed`, and either `trajectory` or `messages`. It does not coerce `passed`. A record carrying both a trajectory and a transcript is refused, and so is a line that fails to parse, with its line number: a truncated log compares a suite to a prefix of itself.
+
+## As a CI step
+
+The package installs an `agent-regression-gate` binary: two files in, a verdict out, and an exit code the pipeline can branch on.
+
+```bash
+npx agent-regression-gate \
+  --baseline evals/main.jsonl --candidate evals/pr.jsonl \
+  --k 5 --sla-metric passHatK --tolerance 0.02 --seed 42 \
+  --format markdown --report gate.json >> "$GITHUB_STEP_SUMMARY"
+```
+
+| exit code | meaning |
+|---|---|
+| 0 | `pass` |
+| 1 | `fail` |
+| 2 | `inconclusive` |
+| 3 | bad input or usage, with the `GateError` code and explanation on stderr |
+
+`inconclusive` has its own code for the reason it has its own verdict. Folding it into 0 turns "this suite cannot tell" into a green check, and folding it into 1 teaches people to re-run until it passes. `--allow-inconclusive` exits 0 for it and still prints the verdict, so a pipeline that chooses not to block has said so in its own config.
+
+The four required options of `gate` are required flags here too and have no defaults. `--format` is `text`, `markdown` or `json`; `--report` writes the full JSON report to a file whatever the format. `formatMarkdown(report)` is exported for posting the same summary as a pull request comment.
+
+There is a runnable pair of arms in `examples/`, six support tasks logged as Anthropic transcripts, where the candidate keeps one refund task at 5 of 5 while swapping `check_policy` for `update_crm`:
+
+```bash
+npm run build
+node dist/bin.js --baseline examples/baseline.jsonl --candidate examples/candidate.jsonl \
+  --k 5 --sla-metric passHatK --tolerance 0.02 --seed 42 --format markdown
+```
+
 ## What it refuses
 
 Every one of these throws a `GateError` with a code and a full explanation rather than picking a plausible interpretation:
@@ -109,7 +167,7 @@ Every one of these throws a `GateError` with a code and a full explanation rathe
 
 ```bash
 npm install
-npm test   # 83 tests: estimators against exhaustive enumeration, clustering, divergence, refusals
+npm test   # 111 tests: estimators against exhaustive enumeration, clustering, divergence, refusals, transcript adapters, CLI exit codes
 ```
 
 ## License
