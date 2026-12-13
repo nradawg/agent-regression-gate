@@ -5,6 +5,7 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": { "agent-regression-gate": "./dist/bin.js" },
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "files": ["dist", "README.md", "LICENSE"],
   "repository": { "type": "git", "url": "git+https://github.com/nradawg/agent-regression-gate.git" },

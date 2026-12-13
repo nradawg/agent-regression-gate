@@ -67,6 +67,8 @@ export * from './types.js';
 export { passAtK, passHatK, pooledAttemptPValue, clusterStats, normalCdf } from './estimators.js';
 export { editDistance, normalizedDistance, modalTrajectory } from './trajectory.js';
 export { makeRng } from './resample.js';
+export { trajectoryFromMessages, attemptFromRecord, parseAttempts } from './adapters.js';
+export { formatMarkdown } from './format.js';
 
 interface ResolvedOptions {
   k: number;
